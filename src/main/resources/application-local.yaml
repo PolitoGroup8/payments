@@ -1,0 +1,34 @@
+server:
+  port: ${PAYMENTS_PORT}
+
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${PAYMENTS_DB_HOST}:${PAYMENTS_DB_PORT}/${PAYMENTS_DB_NAME}
+    username: ${PAYMENTS_DB_USER}
+    password: ${PAYMENTS_DB_PASSWORD}
+  jpa:
+    show-sql: true
+  flyway:
+    locations: classpath:db/migration,classpath:db/dev-data
+  rabbitmq:
+    host: ${RABBITMQ_HOST}
+    port: ${RABBITMQ_PORT}
+    username: ${RABBITMQ_DEFAULT_USER}
+    password: ${RABBITMQ_DEFAULT_PASS}
+
+stripe:
+  secret-key: ${STRIPE_SECRET_KEY}
+  webhook-secret: ${STRIPE_WEBHOOK_SECRET}
+  success-url: ${STRIPE_SUCCESS_URL}
+  cancel-url: ${STRIPE_CANCEL_URL}
+
+app:
+  outbox:
+    poll-delay-ms: ${OUTBOX_POLL_DELAY_MS:1000}
+
+logging:
+  level:
+    root: INFO
+    it.polito.wa2.group8: TRACE
