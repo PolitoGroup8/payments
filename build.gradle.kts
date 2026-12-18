@@ -20,7 +20,6 @@ repositories {
 }
 
 dependencies {
-	implementation("org.springframework.boot:spring-boot-starter-amqp")
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
 	implementation("org.springframework.boot:spring-boot-starter-flyway")
 	implementation("org.springframework.boot:spring-boot-starter-validation")
@@ -42,7 +41,7 @@ dependencies {
 	testImplementation("org.testcontainers:testcontainers-rabbitmq")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
-
+	implementation("org.springframework.boot:spring-boot-starter-amqp")
 	implementation("com.stripe:stripe-java:34.2.0")
 }
 

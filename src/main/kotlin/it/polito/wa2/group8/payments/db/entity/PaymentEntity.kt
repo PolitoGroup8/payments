@@ -10,35 +10,28 @@ import jakarta.persistence.Table
 import java.time.OffsetDateTime
 import java.util.UUID
 
-enum class PaymentStatus {
-    UNPROCESSED, SUCCEEDED, FAILED, EXPIRED, CANCELLED
-}
-
-enum class CurrencyCode {
-    EUR, USD, JPY, GBP
-}
 
 @Entity
 @Table(name = "payments")
 class PaymentEntity(
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "provider_id", nullable = false)
-    var provider: PaymentProviderEntityI,
+    @JoinColumn(name = "sales_provider_id", nullable = false)
+    var provider: PaymentProviderEntity,
 
-    @Column(name = "order_id", nullable = false)
-    var orderId: UUID,
+    @Column(name = "sales_order_id", nullable = false)
+    var salesOrderId: UUID,
 
-    @Column(name = "customer_id", nullable = false)
-    var customerId: UUID,
+    @Column(name = "sales_customer_id", nullable = false)
+    var salesCustomerId: UUID,
 
-    @Column(name = "amount", nullable = false, length = 20)
-    var amount: String,
+    @Column(name = "sales_amount", nullable = false, length = 20)
+    var salesAmount: String,
 
-    @Column(name = "currency", nullable = false, length = 3, columnDefinition = "CHAR(3)")
-    var currency: String,
+    @Column(name = "sales_currency", nullable = false, length = 3)
+    var salesCurrency: String,
 
     @Column(name = "status", nullable = false, length = 32)
-    var status: String = PaymentStatus.UNPROCESSED.name,
+    var status: String,
 
     @Column(name = "checkout_url", columnDefinition = "TEXT")
     var checkoutUrl: String? = null,

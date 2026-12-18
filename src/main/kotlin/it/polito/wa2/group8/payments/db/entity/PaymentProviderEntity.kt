@@ -5,15 +5,12 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Table
 import java.time.OffsetDateTime
 
-enum class PaymentProviderCode {
-    STRIPE, SKRILL
-}
 
 @Entity
 @Table(name = "payment_providers")
-class PaymentProviderEntityI(
+class PaymentProviderEntity(
     @Column(name = "code", nullable = false, unique = true, length = 50)
-    val code: String,
+    var code: String,
 
     @Column(name = "display_name", nullable = false, length = 100)
     var displayName: String,
@@ -22,5 +19,5 @@ class PaymentProviderEntityI(
     var isActive: Boolean = true,
 
     @Column(name = "created_at", nullable = false, updatable = false)
-    val createdAt: OffsetDateTime = OffsetDateTime.now(),
+    var createdAt: OffsetDateTime = OffsetDateTime.now(),
 ) : EntityI()

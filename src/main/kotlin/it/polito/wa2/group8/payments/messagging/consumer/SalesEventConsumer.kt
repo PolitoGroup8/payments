@@ -1,8 +1,8 @@
 package it.polito.wa2.group8.payments.messagging.consumer
 
-import it.polito.wa2.group8.payments.messagging.PaymentRequestEventDTO
-import it.polito.wa2.group8.payments.messagging.RabbitEventDTO
-import it.polito.wa2.group8.payments.messagging.UnknownEventDTO
+import it.polito.wa2.group8.payments.messagging.dto.PaymentRequestEventDTO
+import it.polito.wa2.group8.payments.messagging.dto.RabbitEventDTO
+import it.polito.wa2.group8.payments.messagging.dto.UnknownEventDTO
 import it.polito.wa2.group8.payments.messagging.contstant.RabbitQueues
 import org.slf4j.LoggerFactory
 import org.springframework.amqp.AmqpRejectAndDontRequeueException

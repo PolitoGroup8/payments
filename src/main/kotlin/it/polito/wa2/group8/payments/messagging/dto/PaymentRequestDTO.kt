@@ -1,4 +1,4 @@
-package it.polito.wa2.group8.payments.messagging
+package it.polito.wa2.group8.payments.messagging.dto
 
 /**
  * {
@@ -33,9 +33,4 @@ data class PaymentRequestedDTO(
     val amount: MoneyDTO,
     val providerCode: String,
     val expiresAt: String,
-)
-
-data class MoneyDTO(
-    val amount: String,
-    val currency: String,
 )

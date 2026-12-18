@@ -3,7 +3,7 @@ setlocal
 
 rem ===== Impostazioni da modificare =====
 set "PORT=8083"
-set "WEBHOOK_PATH=/webhooks/stripe"
+set "WEBHOOK_PATH=/api/payments/payment-complete"
 set "EVENTS=checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired"
 rem ======================================
 

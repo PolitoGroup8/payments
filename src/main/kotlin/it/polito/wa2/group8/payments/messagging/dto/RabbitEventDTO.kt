@@ -1,4 +1,4 @@
-package it.polito.wa2.group8.payments.messagging
+package it.polito.wa2.group8.payments.messagging.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonSubTypes
