@@ -36,6 +36,10 @@ class PaymentEntity(
     @Column(name = "checkout_url", columnDefinition = "TEXT")
     var checkoutUrl: String? = null,
 
+    /** Id of the checkout, so that the Stripe confirmation continues with the same one. */
+    @Column(name = "correlation_id", updatable = false, length = 100)
+    val correlationId: String? = null,
+
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: OffsetDateTime = OffsetDateTime.now(),
 

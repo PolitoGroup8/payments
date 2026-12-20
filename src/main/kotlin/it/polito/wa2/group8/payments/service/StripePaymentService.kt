@@ -3,6 +3,7 @@ package it.polito.wa2.group8.payments.service
 import com.stripe.model.checkout.Session
 import com.stripe.net.RequestOptions
 import com.stripe.param.checkout.SessionCreateParams
+import it.polito.wa2.group8.payments.correlation.CorrelationId
 import it.polito.wa2.group8.payments.db.entity.PaymentEntity
 import it.polito.wa2.group8.payments.db.entity.PaymentProviderDataEntity
 import it.polito.wa2.group8.payments.domain.types.Amount
@@ -46,6 +47,9 @@ class StripePaymentService(
             .findById(paymentId)
             .orElseThrow { IllegalStateException("Payment $paymentId not found") }
 
+        // Stripe does not send our header: the id of the purchase is the one stored at checkout.
+        CorrelationId.continueWith(payment.correlationId)
+
         if (payment.status == PaymentStatus.SUCCEEDED.toString() ||
             paymentProviderDataRepository.existsByPaymentId(paymentId)
         ) {
@@ -76,6 +80,8 @@ class StripePaymentService(
             }
             throw ex
         }
+
+        log.info("Payment {} succeeded, orderId={}", paymentId, payment.salesOrderId)
     }
 
     fun simulateStripeCheckout(
@@ -89,6 +95,7 @@ class StripePaymentService(
             createPendingPayment(amount, currency, orderId, customerId)
         } ?: throw IllegalStateException("Unable to create payment for order $orderId")
 
+        log.info("Creating Stripe checkout session for payment {}, orderId={}", paymentId, orderId)
         val session = try {
             createCheckoutSession(
                 paymentId = EntityId(paymentId),
@@ -101,6 +108,7 @@ class StripePaymentService(
             markPaymentAsFailed(paymentId)
             throw ex
         }
+        log.info("Stripe checkout session {} created for payment {}", session.id, paymentId)
 
         val checkoutUrl = session.url
             ?: throw IllegalStateException("Stripe session ${session.id} has no checkout url")
@@ -140,7 +148,8 @@ class StripePaymentService(
             salesCurrency = currency.value,
             status = PaymentStatus.UNPROCESSED.toString(),
             provider = providerEntity,
-            checkoutUrl = ""
+            checkoutUrl = "",
+            correlationId = CorrelationId.current()
         )
 
         return paymentRepository.save(newPayment).id

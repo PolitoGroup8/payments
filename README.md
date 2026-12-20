@@ -121,6 +121,7 @@ erDiagram
       CHAR currency "EUR, USD, JPY, GBP"
       VARCHAR status "UNPROCESSED, SUCCEEDED, FAILED, EXPIRED, CANCELLED"
       TEXT checkout_url
+      VARCHAR correlation_id
       TIMESTAMPTZ created_at
       TIMESTAMPTZ updated_at
    }
@@ -170,6 +171,7 @@ Represents a payment request and its lifecycle across external payment providers
 | `currency` | ISO 4217 currency code | `EUR`, `USD`, `JPY`, `GBP` |
 | `status` | Payment processing status | `UNPROCESSED`: checkout/payment URL ready, awaiting final outcome.<br>`SUCCEEDED`: payment confirmed.<br>`FAILED`: payment failed.<br>`EXPIRED`: checkout/payment expired.<br>`CANCELLED`: payment cancelled. |
 | `checkout_url` | Hosted payment/checkout URL returned by the provider for the user | - |
+| `correlation_id` | Correlation ID of the checkout (see section 4); null for older payments | - |
 | `created_at` | Creation timestamp | - |
 | `updated_at` | Last modification timestamp | - |
 
@@ -213,6 +215,9 @@ The correlation ID is one value that follows a purchase through the logs of all 
 * **HTTP**: Payments reads the `X-Correlation-Id` header, or creates an ID, and returns it in the response. Valid IDs have 1 to 100 characters among letters, digits, `.`, `_` and `-`.
 * **Logs**: every log line written meanwhile shows the ID in square brackets. When a request fails unexpectedly, the line `POST /... failed` has the ID; the stack trace right after it, written by Tomcat, does not.
 
-**Not done yet:** the ID is not stored with the payment and is not in the RabbitMQ events. The Stripe webhook does not carry our header, so for now it is logged with a new ID, different from the one of the checkout.
+* **Stripe**: its webhook does not carry our header, so the ID is stored in `payments.correlation_id` at checkout and taken back from there. The response to Stripe still has the ID created for the webhook request.
+* **RabbitMQ**: the events have a `correlationId` field, next to `eventId`. If it is missing or not valid, the consumer creates a new one.
 
-In new code, `CorrelationId.current()` returns the ID of the request being handled. The ID is not used to recognize duplicates: that is the job of `external_message_id`.
+**Not done yet:** Payments does not publish `PAYMENT_SUCCESS`, so the chain stops here. Whoever adds it must set `correlationId = CorrelationId.current()` when the event is stored in `outgoing_messages`, not when it is published: the publisher runs later, in another thread.
+
+In new code, `CorrelationId.current()` returns the ID of the request or event being handled. The ID is not used to recognize duplicates: that is the job of `external_message_id`.

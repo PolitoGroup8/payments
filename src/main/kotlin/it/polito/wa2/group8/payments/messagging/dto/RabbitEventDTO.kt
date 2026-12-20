@@ -22,6 +22,9 @@ interface RabbitEventDTO {
     val occurredAt: String
     val type: String
     val message: String
+
+    /** Id that follows the purchase through the services (package correlation). Null if the sender did not set it. */
+    val correlationId: String?
 }
 
 data class UnknownEventDTO(
@@ -29,4 +32,5 @@ data class UnknownEventDTO(
     override val occurredAt: String = "",
     override val type: String = "",
     override val message: String = "",
+    override val correlationId: String? = null,
 ) : RabbitEventDTO

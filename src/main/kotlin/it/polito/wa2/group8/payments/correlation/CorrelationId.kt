@@ -36,4 +36,13 @@ object CorrelationId {
     /** Runs [block] with [id] in every log line of this thread, then removes it (threads are reused). */
     inline fun <T> with(id: String?, block: () -> T): T =
         if (id == null) block() else MDC.putCloseable(MDC_KEY, id).use { block() }
+
+    /**
+     * From here to the end of the request being handled, the logs show [id] instead of the one the
+     * request arrived with: the request turned out to belong to a purchase that already has an id.
+     * To be called only inside [with], which removes it at the end. Null changes nothing.
+     */
+    fun continueWith(id: String?) {
+        if (id != null) MDC.put(MDC_KEY, id)
+    }
 }
