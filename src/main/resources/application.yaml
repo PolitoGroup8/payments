@@ -1,6 +1,6 @@
 spring:
   application:
-    name: payments
+    name: sales
   profiles:
     default: local
   jpa:
@@ -20,9 +20,3 @@ spring:
           initial-interval: 2s
           multiplier: 2.0
           max-retries: 3
-
-logging:
-  pattern:
-    # Every log line shows the correlation id of the request being handled (package
-    # correlation); empty brackets when there is none.
-    correlation: "[%X{correlationId:-}] "
