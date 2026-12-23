@@ -18,8 +18,8 @@ class PaymentProviderDataEntity(
     @JoinColumn(name = "payment_id", nullable = false, unique = true)
     var payment: PaymentEntity,
 
-    @Column(name = "provider_payment_id", nullable = false, unique = true, length = 128)
-    var providerPaymentId: String,
+    @Column(name = "provider_payment_id", unique = true, length = 128)
+    var providerPaymentId: String? = null,
 
     @Column(name = "provider_session_id", nullable = false, length = 128)
     var providerSessionId: String,

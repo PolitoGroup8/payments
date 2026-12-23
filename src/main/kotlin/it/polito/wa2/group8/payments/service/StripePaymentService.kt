@@ -3,6 +3,7 @@ package it.polito.wa2.group8.payments.service
 import com.stripe.model.checkout.Session
 import com.stripe.net.RequestOptions
 import com.stripe.param.checkout.SessionCreateParams
+import it.polito.wa2.group8.payments.correlation.CorrelationId
 import it.polito.wa2.group8.payments.db.entity.PaymentEntity
 import it.polito.wa2.group8.payments.db.entity.PaymentProviderDataEntity
 import it.polito.wa2.group8.payments.domain.types.Amount
@@ -10,6 +11,9 @@ import it.polito.wa2.group8.payments.domain.types.Currency
 import it.polito.wa2.group8.payments.domain.types.EntityId
 import it.polito.wa2.group8.payments.domain.types.PaymentStatus
 import it.polito.wa2.group8.payments.domain.types.ProvidersCode
+import it.polito.wa2.group8.payments.exception.InvalidPaymentRequestException
+import it.polito.wa2.group8.payments.exception.PaymentNotFoundException
+import it.polito.wa2.group8.payments.exception.PaymentProviderException
 import it.polito.wa2.group8.payments.repository.PaymentProviderDataRepository
 import it.polito.wa2.group8.payments.repository.PaymentProviderRepository
 import it.polito.wa2.group8.payments.repository.PaymentRepository
@@ -19,7 +23,6 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
-import java.math.BigDecimal
 import java.util.UUID
 
 @Service
@@ -38,45 +41,113 @@ class StripePaymentService(
 
     @Transactional
     fun handleCheckoutCompleted(session: Session, rawPayload: String) {
-        val paymentIdRaw = session.clientReferenceId
-            ?: session.metadata?.get("paymentId")
-            ?: throw IllegalStateException("Missing paymentId in Stripe session ${session.id}")
+        val paymentId = extractPaymentId(session)
 
-        val paymentId = UUID.fromString(paymentIdRaw)
-        val payment = paymentRepository
-            .findById(paymentId)
-            .orElseThrow { IllegalStateException("Payment $paymentId not found") }
+        val providerPaymentId = session.paymentIntent
+            ?: throw InvalidPaymentRequestException("Missing paymentIntent in completed session ${session.id}")
 
-        if (payment.status == PaymentStatus.SUCCEEDED.toString() ||
-            paymentProviderDataRepository.existsByPaymentId(paymentId)
-        ) {
-            log.info("Payment {} already marked as paid, ignoring duplicate event", paymentId)
+        val updatedRows = paymentRepository.markSucceededIfUnprocessed(paymentId)
+
+        if (updatedRows == 0) {
+            val existing = paymentRepository.findById(paymentId).orElse(null)
+                ?: throw PaymentNotFoundException(paymentId)
+
+            CorrelationId.continueWith(existing.correlationId)
+
+            log.info(
+                "Payment {} not transitioned to SUCCEEDED (current status={}), ignoring event for session {}",
+                paymentId,
+                existing.status,
+                session.id,
+            )
             return
         }
 
-        val providerPaymentId = session.paymentIntent
-            ?: throw IllegalStateException("Missing paymentIntent in completed session ${session.id}")
+        val payment = paymentRepository.findById(paymentId)
+            .orElseThrow { PaymentNotFoundException(paymentId) }
 
-        payment.status = PaymentStatus.SUCCEEDED.toString()
-        paymentRepository.save(payment)
-
-        val providerData = PaymentProviderDataEntity(
-            payment = payment,
-            providerPaymentId = providerPaymentId,
-            providerSessionId = session.id,
-            paymentMethodType = session.paymentMethodTypes?.firstOrNull(),
-            rawPayload = rawPayload
-        )
+        CorrelationId.continueWith(payment.correlationId)
 
         try {
-            paymentProviderDataRepository.save(providerData)
+            persistProviderData(payment, providerPaymentId, session, rawPayload)
             outgoingMessagesService.recordPaymentSucceeded(payment)
+            log.info("Payment {} succeeded", paymentId)
         } catch (ex: DataIntegrityViolationException) {
-            if (paymentProviderDataRepository.existsByPaymentId(paymentId)) {
-                log.info("Concurrent duplicate webhook for paymentId={}, ignoring", paymentId)
-                return
-            }
-            throw ex
+            log.info("Duplicate provider data for paymentId={} session={}, ignoring", paymentId, session.id)
+        }
+    }
+
+    @Transactional
+    fun handleCheckoutExpired(session: Session, rawPayload: String) {
+        val paymentId = extractPaymentId(session)
+
+        val updatedRows = paymentRepository.markExpiredIfUnprocessed(paymentId)
+
+        if (updatedRows == 0) {
+            val existing = paymentRepository.findById(paymentId).orElse(null)
+                ?: throw PaymentNotFoundException(paymentId)
+
+            CorrelationId.continueWith(existing.correlationId)
+
+            log.info(
+                "Payment {} not transitioned to EXPIRED (current status={}), ignoring expired event for session {}",
+                paymentId,
+                existing.status,
+                session.id,
+            )
+            return
+        }
+
+        val payment = paymentRepository.findById(paymentId)
+            .orElseThrow { PaymentNotFoundException(paymentId) }
+
+        CorrelationId.continueWith(payment.correlationId)
+
+        try {
+            persistProviderData(payment, session.paymentIntent, session, rawPayload)
+            outgoingMessagesService.recordPaymentTimeout(payment)
+            log.info("Payment {} expired", paymentId)
+        } catch (ex: DataIntegrityViolationException) {
+            log.info("Duplicate provider data for expired paymentId={} session={}, ignoring", paymentId, session.id)
+        }
+    }
+
+    private fun persistProviderData(
+        payment: PaymentEntity,
+        providerPaymentId: String?,
+        session: Session,
+        rawPayload: String,
+    ) {
+        val paymentMethodType = session.paymentMethodTypes?.firstOrNull()
+        val updated = paymentProviderDataRepository.updateProviderData(
+            paymentId = payment.id,
+            providerPaymentId = providerPaymentId,
+            providerSessionId = session.id,
+            paymentMethodType = paymentMethodType,
+            rawPayload = rawPayload,
+        )
+        if (updated == 0) {
+            paymentProviderDataRepository.saveAndFlush(
+                PaymentProviderDataEntity(
+                    payment = payment,
+                    providerPaymentId = providerPaymentId,
+                    providerSessionId = session.id,
+                    paymentMethodType = paymentMethodType,
+                    rawPayload = rawPayload,
+                )
+            )
+        }
+    }
+
+    private fun extractPaymentId(session: Session): UUID {
+        val paymentIdRaw = session.clientReferenceId
+            ?: session.metadata?.get("paymentId")
+            ?: throw InvalidPaymentRequestException("Missing paymentId in Stripe session ${session.id}")
+
+        return try {
+            UUID.fromString(paymentIdRaw)
+        } catch (ex: IllegalArgumentException) {
+            throw InvalidPaymentRequestException("Invalid paymentId '$paymentIdRaw' in Stripe session ${session.id}", ex)
         }
     }
 
@@ -87,21 +158,7 @@ class StripePaymentService(
         customerId: EntityId,
     ): String {
 
-        val paymentId = try {
-            createPendingPayment(amount, currency, orderId, customerId)
-        } catch (ex: Exception) {
-            when(ex){
-                is DataIntegrityViolationException -> {
-                    throw ex
-                }
-                is IllegalArgumentException -> {
-                    throw ex
-                }
-                else -> {
-                    throw ex
-                }
-            }
-        }
+        val paymentId = createPendingPayment(amount, currency, orderId, customerId)
 
         val session = try {
             createCheckoutSession(
@@ -116,19 +173,24 @@ class StripePaymentService(
                 paymentId = paymentId,
                 status = PaymentStatus.FAILED.name
             )
-            throw ex
+            throw PaymentProviderException("Stripe checkout session creation failed for payment $paymentId", ex)
         }
 
         val checkoutUrl = session.url
 
-        val updatedRows = try {
-            paymentRepository.updateCheckoutUrl(paymentId, checkoutUrl)
-        }
-        catch (ex: Exception) {
-            throw ex
+        val updatedRows = paymentRepository.updateCheckoutUrl(paymentId, checkoutUrl)
+        if (updatedRows != 1) {
+            throw PaymentNotFoundException(paymentId)
         }
 
-        check(updatedRows == 1) {"Payment checkout failed for payment $paymentId not found" }
+        // Persist provider_session_id immediately so reconciliation can query Stripe even if the webhook is lost.
+        paymentProviderDataRepository.saveAndFlush(
+            PaymentProviderDataEntity(
+                payment = paymentRepository.getReferenceById(paymentId),
+                providerPaymentId = null,
+                providerSessionId = session.id,
+            )
+        )
 
         return checkoutUrl
     }
@@ -142,9 +204,11 @@ class StripePaymentService(
 
         val providerEntity = paymentProviderRepository
             .findByCode(ProvidersCode.STRIPE.name)
+            ?: throw PaymentProviderException("Payment provider ${ProvidersCode.STRIPE.name} not found")
 
-        check(providerEntity != null) {"Provider entity not found"}
-        check(providerEntity.isActive) { "Stripe provider not active" }
+        if (!providerEntity.isActive) {
+            throw PaymentProviderException("Stripe provider is not active")
+        }
 
         val newPayment = PaymentEntity(
             salesOrderId = orderId.value,
@@ -153,7 +217,8 @@ class StripePaymentService(
             salesCurrency = currency.value,
             status = PaymentStatus.UNPROCESSED.toString(),
             provider = providerEntity,
-            checkoutUrl = null
+            checkoutUrl = null,
+            correlationId = CorrelationId.current()
         )
 
         val paymentId = paymentRepository.saveAndFlush(newPayment).id
@@ -164,13 +229,10 @@ class StripePaymentService(
     private fun buildSessionCreateParams(
         paymentId: UUID,
         orderId: UUID,
-        amount: String,
-        currency: String,
+        amount: Amount,
+        currency: Currency,
     ): SessionCreateParams {
         val paymentIdStr = paymentId.toString()
-        val amountInMinorUnits = amount.toBigDecimal()
-            .multiply(BigDecimal(100))
-            .longValueExact()
 
         return SessionCreateParams.builder()
             .setMode(SessionCreateParams.Mode.PAYMENT)
@@ -184,8 +246,8 @@ class StripePaymentService(
                     .setQuantity(1)
                     .setPriceData(
                         SessionCreateParams.LineItem.PriceData.builder()
-                            .setCurrency(currency.lowercase())
-                            .setUnitAmount(amountInMinorUnits)
+                            .setCurrency(currency.value.lowercase())
+                            .setUnitAmount(amount.value)
                             .setProductData(
                                 SessionCreateParams.LineItem.PriceData.ProductData
                                     .builder()
@@ -208,8 +270,8 @@ class StripePaymentService(
         val params = buildSessionCreateParams(
             paymentId = paymentId.value,
             orderId = orderId.value,
-            amount = amount.value,
-            currency = currency.value,
+            amount = amount,
+            currency = currency,
         )
         val options = RequestOptions.builder()
             .setIdempotencyKey(paymentId.value.toString())

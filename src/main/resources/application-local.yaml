@@ -26,7 +26,14 @@ stripe:
 
 app:
   outbox:
-    poll-delay-ms: ${OUTBOX_POLL_DELAY_MS:1000}
+    poll-delay-ms: ${PAYMENTS_OUTBOX_POLL_DELAY_MS:2000}
+  inbox:
+    poll-delay-ms: ${PAYMENTS_INBOX_POLL_DELAY_MS:1000}
+  reconciliation:
+    poll-delay-ms: ${PAYMENTS_RECONCILIATION_POLL_DELAY_MS:60000}
+    min-age-ms: ${PAYMENTS_RECONCILIATION_MIN_AGE_MS:300000}
+  rabbitmq:
+    confirm-timeout-ms: ${PAYMENTS_RABBITMQ_CONFIRM_TIMEOUT_MS:5000}
 
 logging:
   level:

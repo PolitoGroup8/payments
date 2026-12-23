@@ -24,8 +24,8 @@ class PaymentEntity(
     @Column(name = "sales_customer_id", nullable = false)
     var salesCustomerId: UUID,
 
-    @Column(name = "sales_amount", nullable = false, length = 20)
-    var salesAmount: String,
+    @Column(name = "sales_amount", nullable = false)
+    var salesAmount: Long,
 
     @Column(name = "sales_currency", nullable = false, length = 3)
     var salesCurrency: String,
@@ -35,6 +35,9 @@ class PaymentEntity(
 
     @Column(name = "checkout_url", columnDefinition = "TEXT")
     var checkoutUrl: String? = null,
+
+    @Column(name = "correlation_id", length = 100)
+    var correlationId: String? = null,
 
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: OffsetDateTime = OffsetDateTime.now(),

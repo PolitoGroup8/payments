@@ -35,6 +35,18 @@ class OutboxPublisherService(
                         exchange = RabbitExchanges.PAYMENTS_EVENTS_EXCHANGE,
                         routingKey = RabbitRoutingKeys.PAYMENT_SUCCEEDED_ROUTING_KEY,
                     )
+                    MessageTypes.PAYMENT_FAILED -> {
+                        logger.info(
+                            "PAYMENT_FAILED handling not implemented yet for outgoing message id={}",
+                            id,
+                        )
+                    }
+                    MessageTypes.PAYMENT_TIMEOUT -> {
+                        logger.info(
+                            "PAYMENT_TIMEOUT handling not implemented yet for outgoing message id={}",
+                            id,
+                        )
+                    }
                     else -> {
                         logger.warn(
                             "Unsupported outgoing message type={} for id={}, skipping",

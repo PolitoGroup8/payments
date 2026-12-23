@@ -54,3 +54,18 @@ kotlin {
 tasks.withType<Test> {
 	useJUnitPlatform()
 }
+
+tasks.register<Test>("unitTest") {
+	description = "Runs the unit tests for payments (no Docker/Testcontainers required)."
+	group = "verification"
+	useJUnitPlatform()
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	filter {
+		includeTestsMatching("*StripePaymentServiceTest")
+		includeTestsMatching("*PaymentReconciliationServiceTest")
+		includeTestsMatching("*OutgoingMessagesServiceTest")
+		includeTestsMatching("*OutboxPublisherServiceTest")
+		includeTestsMatching("*CorrelationIdTest")
+	}
+}

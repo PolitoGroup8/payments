@@ -2,11 +2,14 @@ package it.polito.wa2.group8.payments.service
 
 import it.polito.wa2.group8.payments.db.entity.OutgoingMessageEntity
 import it.polito.wa2.group8.payments.db.entity.PaymentEntity
+import it.polito.wa2.group8.payments.domain.types.Amount
 import it.polito.wa2.group8.payments.domain.types.EntityId
 import it.polito.wa2.group8.payments.messagging.contstant.MessageTypes
 import it.polito.wa2.group8.payments.messagging.dto.MoneyDTO
 import it.polito.wa2.group8.payments.messagging.dto.PaymentSucceededDTO
 import it.polito.wa2.group8.payments.messagging.dto.PaymentSucceededEventDTO
+import it.polito.wa2.group8.payments.messagging.dto.PaymentTimeoutDTO
+import it.polito.wa2.group8.payments.messagging.dto.PaymentTimeoutEventDTO
 import it.polito.wa2.group8.payments.repository.OutgoingMessagesRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -39,7 +42,7 @@ class OutgoingMessagesService(
             message = "Payment succeeded",
             payload = PaymentSucceededDTO(
                 amount = MoneyDTO(
-                    amount = payment.salesAmount,
+                    amount = Amount(payment.salesAmount).toDecimalString(payment.salesCurrency),
                     currency = payment.salesCurrency,
                 ),
                 orderId = payment.salesOrderId.toString(),
@@ -58,6 +61,36 @@ class OutgoingMessagesService(
             outgoingMessagesRepository.save(outboxEntity)
         } catch (e: Exception) {
             logger.error("Failed to record outgoing PAYMENT_SUCCESS message for paymentId={}", payment.id, e)
+            throw e
+        }
+    }
+
+    fun recordPaymentTimeout(
+        payment: PaymentEntity,
+        occurredAt: OffsetDateTime = OffsetDateTime.now(),
+    ) {
+        val event = PaymentTimeoutEventDTO(
+            eventId = UUID.randomUUID().toString(),
+            occurredAt = occurredAt.toInstant().toString(),
+            type = MessageTypes.PAYMENT_TIMEOUT.wireValue,
+            message = "Payment checkout session expired",
+            payload = PaymentTimeoutDTO(
+                orderId = payment.salesOrderId.toString(),
+                paymentId = payment.id.toString(),
+            ),
+        )
+
+        try {
+            val payloadJson = objectMapper.writeValueAsString(event)
+            val outboxEntity = OutgoingMessageEntity(
+                messageType = MessageTypes.PAYMENT_TIMEOUT.wireValue,
+                payload = payloadJson,
+                createdAt = occurredAt,
+                publishedAt = null,
+            )
+            outgoingMessagesRepository.save(outboxEntity)
+        } catch (e: Exception) {
+            logger.error("Failed to record outgoing PAYMENT_TIMEOUT message for paymentId={}", payment.id, e)
             throw e
         }
     }
@@ -83,9 +116,9 @@ class OutgoingMessagesService(
         messageId: EntityId,
         publishedAt: OffsetDateTime = OffsetDateTime.now(),
     ) {
-        val entity = outgoingMessagesRepository.findById(messageId.value)
-            .orElseThrow { IllegalStateException("Outgoing message not found for id=${messageId.value}") }
-        entity.publishedAt = publishedAt
-        outgoingMessagesRepository.save(entity)
+        val updated = outgoingMessagesRepository.markAsPublishedIfUnpublished(messageId.value, publishedAt)
+        if (updated == 0) {
+            throw IllegalStateException("Outgoing message not found or already published for id=${messageId.value}")
+        }
     }
 }

@@ -1,13 +1,14 @@
 package it.polito.wa2.group8.payments.controller
 
 import com.stripe.exception.SignatureVerificationException
-import com.stripe.model.checkout.Session
 import com.stripe.net.Webhook
 import it.polito.wa2.group8.payments.domain.types.Amount
 import it.polito.wa2.group8.payments.domain.types.Currency
 import it.polito.wa2.group8.payments.domain.types.EntityId
-import it.polito.wa2.group8.payments.domain.types.StripeEventType
+import it.polito.wa2.group8.payments.exception.InvalidWebhookException
+import it.polito.wa2.group8.payments.service.IncomingMessagesService
 import it.polito.wa2.group8.payments.service.StripePaymentService
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -19,22 +20,25 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.net.URI
+import java.nio.charset.StandardCharsets
 import java.util.UUID
 
 @RestController
 @RequestMapping("/api/payments")
 class StripeController(
     @Value("\${stripe.webhook-secret}") private val webhookSecret: String,
-    private val stripePaymentService: StripePaymentService
+    private val stripePaymentService: StripePaymentService,
+    private val incomingMessagesService: IncomingMessagesService,
 ) {
+    private val log = LoggerFactory.getLogger(StripeController::class.java)
 
     @GetMapping("/simulate")
     fun simulate(
-        @RequestParam(defaultValue = "25.00") amountStr: String,
+        @RequestParam(defaultValue = "2500") amountMinorUnits: Long,
         @RequestParam(defaultValue = "EUR") currencyStr: String
     ): ResponseEntity<Void> {
 
-        val amount = Amount(amountStr)
+        val amount = Amount(amountMinorUnits)
         val currency = Currency(currencyStr)
 
         val checkoutUrl = stripePaymentService
@@ -53,30 +57,25 @@ class StripeController(
 
     @PostMapping("/payment-complete")
     fun handleStripeWebhook(
-        @RequestBody payload: String,
+        @RequestBody payload: ByteArray,
         @RequestHeader("Stripe-Signature") sigHeader: String,
     ): ResponseEntity<String> {
+        val rawPayload = String(payload, StandardCharsets.UTF_8)
         val event = try {
-            Webhook.constructEvent(payload, sigHeader, webhookSecret)
+            Webhook.constructEvent(rawPayload, sigHeader, webhookSecret)
         } catch (ex: SignatureVerificationException) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid signature")
+            throw InvalidWebhookException("Invalid signature", ex)
         } catch (ex: Exception) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid payload")
+            throw InvalidWebhookException("Invalid payload", ex)
         }
 
-        when (StripeEventType.fromEventName(event.type)) {
-            StripeEventType.CHECKOUT_SESSION_COMPLETED -> {
-
-                val session = event.dataObjectDeserializer.`object`
-                    .orElse(null) as? Session
-                    ?: return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Unable to deserialize session")
-
-                stripePaymentService.handleCheckoutCompleted(session, payload)
-            }
-
-            StripeEventType.CHECKOUT_SESSION_EXPIRED -> {}
-
-            else -> {}
+        val recorded = incomingMessagesService.recordWebhookEvent(
+            externalMessageId = event.id,
+            messageType = event.type,
+            payload = rawPayload,
+        )
+        if (!recorded) {
+            log.info("Duplicate Stripe webhook eventId={} ignored", event.id)
         }
 
         return ResponseEntity.ok("")

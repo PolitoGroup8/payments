@@ -1,6 +1,7 @@
 package it.polito.wa2.group8.payments.domain.types
 
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.UUID
 
 @JvmInline
@@ -15,21 +16,39 @@ value class EntityId(val value: UUID) {
 }
 
 @JvmInline
-value class Amount(val value: String) {
+value class Amount(val value: Long) {
     init {
-        require(value.isNotBlank()) {
-            "Amount must not be blank"
-        }
-        val parsed = value.toBigDecimalOrNull()
-        require(parsed != null) {
-            "Amount must be a valid decimal number: $value"
-        }
-        require(parsed > BigDecimal.ZERO) {
-            "Amount must be greater than zero."
+        require(value > 0L) {
+            "Amount must be greater than zero: $value"
         }
     }
 
-    override fun toString(): String = value
+    fun toDecimalString(currency: String): String {
+        val decimals = fractionDigits(currency)
+        return BigDecimal.valueOf(value, decimals)
+            .setScale(decimals, RoundingMode.UNNECESSARY)
+            .toPlainString()
+    }
+
+    fun toDecimalString(currency: Currency): String = toDecimalString(currency.value)
+
+    override fun toString(): String = value.toString()
+
+    companion object {
+        private val ZERO_DECIMAL_CURRENCIES = setOf("JPY")
+
+        fun fractionDigits(currency: String): Int =
+            if (currency.uppercase() in ZERO_DECIMAL_CURRENCIES) 0 else 2
+
+        fun fromDecimalString(decimal: String, currency: String): Amount {
+            require(decimal.isNotBlank()) { "Amount must not be blank" }
+            val parsed = decimal.toBigDecimalOrNull()
+                ?: throw IllegalArgumentException("Amount must be a valid decimal number: $decimal")
+            val decimals = fractionDigits(currency)
+            val minorUnits = parsed.movePointRight(decimals).longValueExact()
+            return Amount(minorUnits)
+        }
+    }
 }
 
 @JvmInline

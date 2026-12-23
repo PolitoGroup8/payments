@@ -36,7 +36,7 @@ class OutgoingMessagesServiceTest {
             provider = PaymentProviderEntity(code = "STRIPE", displayName = "Stripe"),
             salesOrderId = orderId,
             salesCustomerId = UUID.randomUUID(),
-            salesAmount = "50.00",
+            salesAmount = 5000L,
             salesCurrency = "EUR",
             status = PaymentStatus.SUCCEEDED.name,
         ).apply { id = paymentId }
@@ -90,29 +90,25 @@ class OutgoingMessagesServiceTest {
     }
 
     @Test
-    fun `markAsPublished updates publishedAt and persists entity`() {
+    fun `markAsPublished updates publishedAt atomically`() {
         val id = UUID.randomUUID()
-        val entity = OutgoingMessageEntity(
-            messageType = MessageTypes.PAYMENT_SUCCESS.wireValue,
-            payload = "{}",
-        ).apply { this.id = id }
         val publishedAt = OffsetDateTime.now()
 
-        `when`(repository.findById(id)).thenReturn(Optional.of(entity))
+        `when`(repository.markAsPublishedIfUnpublished(id, publishedAt)).thenReturn(1)
 
         service.markAsPublished(EntityId(id), publishedAt)
 
-        assertEquals(publishedAt, entity.publishedAt)
-        verify(repository).save(entity)
+        verify(repository).markAsPublishedIfUnpublished(id, publishedAt)
     }
 
     @Test
-    fun `markAsPublished throws when message does not exist`() {
+    fun `markAsPublished throws when message does not exist or is already published`() {
         val id = UUID.randomUUID()
-        `when`(repository.findById(id)).thenReturn(Optional.empty())
+        val publishedAt = OffsetDateTime.now()
+        `when`(repository.markAsPublishedIfUnpublished(id, publishedAt)).thenReturn(0)
 
         assertThrows(IllegalStateException::class.java) {
-            service.markAsPublished(EntityId(id))
+            service.markAsPublished(EntityId(id), publishedAt)
         }
     }
 }
