@@ -1,5 +1,6 @@
 package it.polito.wa2.group8.payments.service
 
+import it.polito.wa2.group8.payments.correlation.CorrelationId
 import it.polito.wa2.group8.payments.db.entity.OutgoingMessageEntity
 import it.polito.wa2.group8.payments.db.entity.PaymentEntity
 import it.polito.wa2.group8.payments.domain.types.Amount
@@ -22,6 +23,7 @@ data class PendingOutgoingMessage(
     val id: EntityId,
     val messageType: MessageTypes,
     val payloadJson: String,
+    val correlationId: String? = null,
 )
 
 @Service
@@ -48,6 +50,7 @@ class OutgoingMessagesService(
                 orderId = payment.salesOrderId.toString(),
                 paymentId = payment.id.toString(),
             ),
+            correlationId = payment.correlationId ?: CorrelationId.current(),
         )
 
         try {
@@ -78,6 +81,7 @@ class OutgoingMessagesService(
                 orderId = payment.salesOrderId.toString(),
                 paymentId = payment.id.toString(),
             ),
+            correlationId = payment.correlationId ?: CorrelationId.current(),
         )
 
         try {
@@ -103,10 +107,14 @@ class OutgoingMessagesService(
                     logger.warn("Ignoring outgoing message with unknown type={} id={}", entity.messageType, entity.id)
                     return@mapNotNull null
                 }
+                val correlationId = runCatching {
+                    objectMapper.readTree(entity.payload).get("correlationId")?.asString()
+                }.getOrNull()
                 PendingOutgoingMessage(
                     id = EntityId(entity.id),
                     messageType = type,
                     payloadJson = entity.payload,
+                    correlationId = correlationId,
                 )
             }
     }

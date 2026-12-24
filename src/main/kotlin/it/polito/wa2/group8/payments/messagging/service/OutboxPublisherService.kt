@@ -1,5 +1,6 @@
 package it.polito.wa2.group8.payments.messagging.service
 
+import it.polito.wa2.group8.payments.correlation.CorrelationId
 import it.polito.wa2.group8.payments.domain.types.EntityId
 import it.polito.wa2.group8.payments.messagging.contstant.MessageTypes
 import it.polito.wa2.group8.payments.messagging.contstant.RabbitExchanges
@@ -25,43 +26,45 @@ class OutboxPublisherService(
             return
         }
 
-        for ((id, messageType, payloadJson) in pendingMessages) {
-            try {
-                when (messageType) {
-                    MessageTypes.PAYMENT_SUCCESS -> publishMessage(
-                        id = id,
-                        messageType = messageType,
-                        payloadJson = payloadJson,
-                        exchange = RabbitExchanges.PAYMENTS_EVENTS_EXCHANGE,
-                        routingKey = RabbitRoutingKeys.PAYMENT_SUCCEEDED_ROUTING_KEY,
+        for ((id, messageType, payloadJson, correlationId) in pendingMessages) {
+            CorrelationId.with(correlationId) {
+                try {
+                    when (messageType) {
+                        MessageTypes.PAYMENT_SUCCESS -> publishMessage(
+                            id = id,
+                            messageType = messageType,
+                            payloadJson = payloadJson,
+                            exchange = RabbitExchanges.PAYMENTS_EVENTS_EXCHANGE,
+                            routingKey = RabbitRoutingKeys.PAYMENT_SUCCEEDED_ROUTING_KEY,
+                        )
+                        MessageTypes.PAYMENT_FAILED -> {
+                            logger.info(
+                                "PAYMENT_FAILED handling not implemented yet for outgoing message id={}",
+                                id,
+                            )
+                        }
+                        MessageTypes.PAYMENT_TIMEOUT -> {
+                            logger.info(
+                                "PAYMENT_TIMEOUT handling not implemented yet for outgoing message id={}",
+                                id,
+                            )
+                        }
+                        else -> {
+                            logger.warn(
+                                "Unsupported outgoing message type={} for id={}, skipping",
+                                messageType,
+                                id,
+                            )
+                        }
+                    }
+                } catch (ex: Exception) {
+                    logger.error(
+                        "Failed to publish outgoing message id={} type={}. Will retry later.",
+                        id,
+                        messageType,
+                        ex,
                     )
-                    MessageTypes.PAYMENT_FAILED -> {
-                        logger.info(
-                            "PAYMENT_FAILED handling not implemented yet for outgoing message id={}",
-                            id,
-                        )
-                    }
-                    MessageTypes.PAYMENT_TIMEOUT -> {
-                        logger.info(
-                            "PAYMENT_TIMEOUT handling not implemented yet for outgoing message id={}",
-                            id,
-                        )
-                    }
-                    else -> {
-                        logger.warn(
-                            "Unsupported outgoing message type={} for id={}, skipping",
-                            messageType,
-                            id,
-                        )
-                    }
                 }
-            } catch (ex: Exception) {
-                logger.error(
-                    "Failed to publish outgoing message id={} type={}. Will retry later.",
-                    id,
-                    messageType,
-                    ex,
-                )
             }
         }
     }

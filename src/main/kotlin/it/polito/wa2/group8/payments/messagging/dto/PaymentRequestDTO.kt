@@ -3,6 +3,7 @@ package it.polito.wa2.group8.payments.messagging.dto
 /**
  * {
  *   "eventId": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+ *   "correlationId": "acquisto-prova-1",
  *   "occurredAt": "2026-11-20T20:30:00Z",
  *   "type": "PAYMENT_REQUESTED",
  *   "message": "Payment requested for order",
@@ -25,6 +26,7 @@ data class PaymentRequestEventDTO(
     override val eventId: String,
     override val occurredAt: String,
     val payload: PaymentRequestedDTO,
+    override val correlationId: String? = null,
 ) : RabbitEventDTO
 
 data class PaymentRequestedDTO(

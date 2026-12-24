@@ -6,6 +6,8 @@ import it.polito.wa2.group8.payments.db.entity.PaymentProviderEntity
 import it.polito.wa2.group8.payments.domain.types.EntityId
 import it.polito.wa2.group8.payments.domain.types.PaymentStatus
 import it.polito.wa2.group8.payments.messagging.contstant.MessageTypes
+import it.polito.wa2.group8.payments.messagging.dto.PaymentSucceededEventDTO
+import it.polito.wa2.group8.payments.messagging.dto.RabbitEventDTO
 import it.polito.wa2.group8.payments.repository.OutgoingMessagesRepository
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -39,6 +41,7 @@ class OutgoingMessagesServiceTest {
             salesAmount = 5000L,
             salesCurrency = "EUR",
             status = PaymentStatus.SUCCEEDED.name,
+            correlationId = "acquisto-prova-1",
         ).apply { id = paymentId }
 
         service.recordPaymentSucceeded(payment, occurredAt)
@@ -59,6 +62,13 @@ class OutgoingMessagesServiceTest {
         })
         assertEquals("PAYMENT_SUCCESS", json.get("type").asString())
         assertEquals("Payment succeeded", json.get("message").asString())
+        assertEquals("acquisto-prova-1", json.get("correlationId").asString())
+
+        // Same polymorphic deserialization Sales performs on the RabbitMQ message.
+        val event = objectMapper.readValue(saved.payload, RabbitEventDTO::class.java)
+        assertEquals("acquisto-prova-1", event.correlationId)
+        assertEquals(orderId.toString(), (event as PaymentSucceededEventDTO).payload.orderId)
+        assertEquals(paymentId.toString(), event.payload.paymentId)
 
         val payloadNode = json.get("payload")
         assertEquals("50.00", payloadNode.get("amount").get("amount").asString())
@@ -87,6 +97,21 @@ class OutgoingMessagesServiceTest {
         assertEquals(valid.id, pending[0].id.value)
         assertEquals(MessageTypes.PAYMENT_SUCCESS, pending[0].messageType)
         assertEquals("{}", pending[0].payloadJson)
+        assertNull(pending[0].correlationId)
+    }
+
+    @Test
+    fun `findPendingMessages reads correlationId from the stored payload`() {
+        val entity = OutgoingMessageEntity(
+            messageType = MessageTypes.PAYMENT_SUCCESS.wireValue,
+            payload = """{"type":"PAYMENT_SUCCESS","correlationId":"acquisto-prova-1"}""",
+        ).apply { id = UUID.randomUUID() }
+        `when`(repository.findAllByPublishedAtIsNullOrderByCreatedAtAsc()).thenReturn(listOf(entity))
+
+        val pending = service.findPendingMessages()
+
+        assertEquals(1, pending.size)
+        assertEquals("acquisto-prova-1", pending[0].correlationId)
     }
 
     @Test

@@ -13,7 +13,13 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo
 )
 @JsonSubTypes(
     JsonSubTypes.Type(
-        value = PaymentRequestEventDTO::class, name = "PAYMENT_REQUEST"
+        value = PaymentRequestEventDTO::class, name = "PAYMENT_REQUESTED"
+    ),
+    JsonSubTypes.Type(
+        value = PaymentSucceededEventDTO::class, name = "PAYMENT_SUCCESS"
+    ),
+    JsonSubTypes.Type(
+        value = PaymentTimeoutEventDTO::class, name = "PAYMENT_TIMEOUT"
     ),
 )
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -22,6 +28,9 @@ interface RabbitEventDTO {
     val occurredAt: String
     val type: String
     val message: String
+
+    /** Id that follows the purchase through all the services (Sales copies it in ORDER_PAID). */
+    val correlationId: String?
 }
 
 data class UnknownEventDTO(
@@ -29,4 +38,5 @@ data class UnknownEventDTO(
     override val occurredAt: String = "",
     override val type: String = "",
     override val message: String = "",
+    override val correlationId: String? = null,
 ) : RabbitEventDTO

@@ -6,6 +6,7 @@ data class PaymentTimeoutEventDTO(
     override val eventId: String,
     override val occurredAt: String,
     val payload: PaymentTimeoutDTO,
+    override val correlationId: String? = null,
 ) : RabbitEventDTO
 
 data class PaymentTimeoutDTO(

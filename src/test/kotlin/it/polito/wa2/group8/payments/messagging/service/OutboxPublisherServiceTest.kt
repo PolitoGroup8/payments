@@ -7,14 +7,18 @@ import it.polito.wa2.group8.payments.messagging.contstant.RabbitRoutingKeys
 import it.polito.wa2.group8.payments.messagging.sender.RabbitMessageSender
 import it.polito.wa2.group8.payments.service.OutgoingMessagesService
 import it.polito.wa2.group8.payments.service.PendingOutgoingMessage
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.any
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
+import org.slf4j.MDC
 import org.springframework.amqp.AmqpException
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -89,5 +93,31 @@ class OutboxPublisherServiceTest {
         publisher.publishPendingMessages()
 
         verify(outgoingMessagesService, never()).markAsPublished(eqEntityId(msgId), anyOffsetDateTime())
+    }
+
+    @Test
+    fun `publishPendingMessages restores the correlation id while publishing`() {
+        val msgId = EntityId(UUID.randomUUID())
+        val payload = """{"type":"PAYMENT_SUCCESS","correlationId":"acquisto-prova-1"}"""
+        `when`(outgoingMessagesService.findPendingMessages()).thenReturn(
+            listOf(PendingOutgoingMessage(msgId, MessageTypes.PAYMENT_SUCCESS, payload, "acquisto-prova-1")),
+        )
+
+        var seenInMdc: String? = null
+        doAnswer {
+            seenInMdc = MDC.get("correlationId")
+            null
+        }.`when`(rabbitMessageSender).sendJson(
+            exchange = RabbitExchanges.PAYMENTS_EVENTS_EXCHANGE,
+            routingKey = RabbitRoutingKeys.PAYMENT_SUCCEEDED_ROUTING_KEY,
+            messageId = msgId.value.toString(),
+            messageType = MessageTypes.PAYMENT_SUCCESS.wireValue,
+            jsonPayload = payload,
+        )
+
+        publisher.publishPendingMessages()
+
+        assertEquals("acquisto-prova-1", seenInMdc)
+        assertNull(MDC.get("correlationId"))
     }
 }
