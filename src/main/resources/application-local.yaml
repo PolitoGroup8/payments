@@ -15,6 +15,14 @@ spring:
     show-sql: false
   flyway:
     locations: classpath:db/migration,classpath:db/dev-data
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/ticketing}
+          # Separate from the issuer: in Docker the keys are at http://authentication:8080, but
+          # the tokens still say localhost.
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/ticketing/protocol/openid-connect/certs}
   rabbitmq:
     host: ${RABBITMQ_HOST}
     port: ${RABBITMQ_PORT}

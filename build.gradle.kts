@@ -43,6 +43,9 @@ dependencies {
 
 	implementation("org.springframework.boot:spring-boot-starter-amqp")
 	implementation("com.stripe:stripe-java:34.2.0")
+
+	// tokens of Keycloak
+	implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 }
 
 kotlin {

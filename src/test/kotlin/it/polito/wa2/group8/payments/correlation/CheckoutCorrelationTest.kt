@@ -4,8 +4,12 @@ import com.stripe.Stripe
 import com.stripe.net.Webhook
 import com.sun.net.httpserver.HttpServer
 import it.polito.wa2.group8.payments.TestcontainersConfiguration
+import it.polito.wa2.group8.payments.domain.types.Amount
+import it.polito.wa2.group8.payments.domain.types.Currency
+import it.polito.wa2.group8.payments.domain.types.EntityId
 import it.polito.wa2.group8.payments.domain.types.PaymentStatus
 import it.polito.wa2.group8.payments.repository.PaymentRepository
+import it.polito.wa2.group8.payments.service.StripePaymentService
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -18,10 +22,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -41,6 +45,7 @@ class CheckoutCorrelationTest {
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var payments: PaymentRepository
+    @Autowired lateinit var stripePayments: StripePaymentService
 
     private lateinit var fakeStripe: HttpServer
     private val realStripe = Stripe.getApiBase()
@@ -66,8 +71,11 @@ class CheckoutCorrelationTest {
 
     @Test
     fun `the Stripe confirmation continues with the id of the checkout`(output: CapturedOutput) {
-        mvc.get("/api/payments/checkout") { header(CorrelationId.HEADER, "corr-checkout-1") }
-            .andExpect { status { isFound() } }
+        CorrelationId.with("corr-checkout-1") {
+            stripePayments.startStripeCheckout(
+                Amount(2500), Currency("EUR"), EntityId(UUID.randomUUID()), EntityId(UUID.randomUUID())
+            )
+        }
 
         val payment = payments.findAll().single()
         assertEquals("corr-checkout-1", payment.correlationId)
@@ -85,6 +93,11 @@ class CheckoutCorrelationTest {
             header("Stripe-Signature", "t=$time,v1=$signature")
         }.andExpect { status { isOk() } }
 
+        // The webhook is only stored: a scheduled job confirms the payment shortly after.
+        val deadline = System.nanoTime() + 15_000_000_000
+        while (payments.findById(payment.id).get().status == PaymentStatus.UNPROCESSED.name && System.nanoTime() < deadline) {
+            Thread.sleep(200)
+        }
         assertEquals(PaymentStatus.SUCCEEDED.name, payments.findById(payment.id).get().status)
         val confirmation = output.all.lines().single { "Payment ${payment.id} succeeded" in it }
         assertTrue("[corr-checkout-1]" in confirmation, confirmation)
