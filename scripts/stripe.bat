@@ -29,8 +29,10 @@ if not errorlevel 1 (
     echo Stripe listen e' gia' attivo.
     exit /b
 )
-start "Stripe listen" cmd /k stripe.exe listen --events "%EVENTS%" --forward-to localhost:%PORT%%WEBHOOK_PATH%
+start "Stripe listen" cmd /k stripe.exe listen --device-name stripe-cli --events "%EVENTS%" --forward-to localhost:%PORT%%WEBHOOK_PATH%
 echo Avviato in una nuova finestra: localhost:%PORT%%WEBHOOK_PATH%
+echo Usa lo stesso device-name "stripe-cli" del docker-compose: il signing secret e' stabile.
+echo Verifica che .env contenga lo stesso STRIPE_WEBHOOK_SECRET stampato da Stripe CLI (stripe.exe listen --device-name stripe-cli --print-secret)
 exit /b
 
 :status

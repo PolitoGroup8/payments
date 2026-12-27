@@ -28,9 +28,34 @@ case "$MODE" in
         ;;
 esac
 
-run_local() {
+sync_stripe_webhook_secret() {
+    local stripe_key=""
+    stripe_key="$(grep -E '^STRIPE_SECRET_KEY=' .env | head -n1 | cut -d= -f2- | tr -d '\r')"
+    if [[ -z "$stripe_key" ]]; then
+        return 0
+    fi
+
     echo
-    echo "[LOCAL] Avvio dell'infrastruttura di sviluppo (PostgreSQL e PgAdmin)..."
+    echo "[LOCAL] Recupero automatico STRIPE_WEBHOOK_SECRET da stripe-cli..."
+    local whsec=""
+    whsec="$(docker run --rm stripe/stripe-cli:latest listen --api-key "$stripe_key" --device-name stripe-cli --print-secret 2>/dev/null | tr -d '\r')"
+    if [[ -z "$whsec" ]]; then
+        echo "[ATTENZIONE] Impossibile recuperare STRIPE_WEBHOOK_SECRET da stripe-cli."
+        return 0
+    fi
+
+    if grep -qE '^STRIPE_WEBHOOK_SECRET=' .env; then
+        sed -i.bak "s|^STRIPE_WEBHOOK_SECRET=.*|STRIPE_WEBHOOK_SECRET=$whsec|" .env && rm -f .env.bak
+    else
+        printf '\nSTRIPE_WEBHOOK_SECRET=%s\n' "$whsec" >> .env
+    fi
+    echo "[LOCAL] STRIPE_WEBHOOK_SECRET aggiornato in .env."
+}
+
+run_local() {
+    sync_stripe_webhook_secret
+    echo
+    echo "[LOCAL] Avvio dell'infrastruttura di sviluppo (PostgreSQL, PgAdmin e Stripe CLI)..."
     if ! docker compose up -d; then
         echo "[ERRORE] Errore durante l'avvio di Docker Compose!"
         exit 1

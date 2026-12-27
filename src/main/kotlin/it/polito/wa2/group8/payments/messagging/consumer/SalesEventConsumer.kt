@@ -1,5 +1,6 @@
 package it.polito.wa2.group8.payments.messagging.consumer
 
+import it.polito.wa2.group8.payments.correlation.CorrelationId
 import it.polito.wa2.group8.payments.messagging.dto.PaymentRequestEventDTO
 import it.polito.wa2.group8.payments.messagging.dto.RabbitEventDTO
 import it.polito.wa2.group8.payments.messagging.dto.UnknownEventDTO
@@ -13,7 +14,10 @@ class SalesEventConsumer {
     private val logger = LoggerFactory.getLogger(SalesEventConsumer::class.java)
 
     @RabbitListener(queues = [RabbitQueues.PAYMENTS_EVENTS_QUEUE])
-    fun consume(rabbitEventDTO: RabbitEventDTO) {
+    fun consume(rabbitEventDTO: RabbitEventDTO) =
+        CorrelationId.with(CorrelationId.orNew(rabbitEventDTO.correlationId)) { handle(rabbitEventDTO) }
+
+    private fun handle(rabbitEventDTO: RabbitEventDTO) {
         try {
             when (rabbitEventDTO) {
                 is PaymentRequestEventDTO ->{}

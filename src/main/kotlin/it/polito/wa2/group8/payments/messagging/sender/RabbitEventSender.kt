@@ -5,12 +5,14 @@ import org.springframework.amqp.core.Message
 import org.springframework.amqp.core.MessageBuilder
 import org.springframework.amqp.core.MessageProperties
 import org.springframework.amqp.rabbit.core.RabbitTemplate
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import java.nio.charset.StandardCharsets
 
 @Component
 class RabbitMessageSender(
-    private val rabbitTemplate: RabbitTemplate
+    private val rabbitTemplate: RabbitTemplate,
+    @Value("\${app.rabbitmq.confirm-timeout-ms:5000}") private val confirmTimeoutMs: Long = 5000,
 ) {
     @Throws(AmqpException::class)
     fun sendJson(
@@ -29,7 +31,7 @@ class RabbitMessageSender(
 
         rabbitTemplate.invoke {
             rabbitTemplate.send(exchange, routingKey, message)
-            val confirmed = rabbitTemplate.waitForConfirms(5000)
+            val confirmed = rabbitTemplate.waitForConfirms(confirmTimeoutMs)
             if (!confirmed) {
                 throw AmqpException("RabbitMQ broker did not acknowledge message id=$messageId on exchange=$exchange")
             }

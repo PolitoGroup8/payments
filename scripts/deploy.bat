@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal EnableDelayedExpansion
 
 REM Move to the repository root (parent of the scripts folder)
 pushd "%~dp0.."
@@ -35,8 +35,9 @@ goto RUN_PROD
 
 
 :RUN_LOCAL
+call :SYNC_STRIPE_WEBHOOK_SECRET
 echo.
-echo [LOCAL] Avvio dell'infrastruttura di sviluppo (PostgreSQL e PgAdmin)...
+echo [LOCAL] Avvio dell'infrastruttura di sviluppo (PostgreSQL, PgAdmin e Stripe CLI)...
 docker compose up -d
 if %errorlevel% neq 0 (
     echo [ERRORE] Errore durante l'avvio di Docker Compose!
@@ -86,3 +87,27 @@ exit /b 1
 :END
 popd
 endlocal
+exit /b 0
+
+
+:SYNC_STRIPE_WEBHOOK_SECRET
+set "STRIPE_KEY="
+for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
+    if "%%A"=="STRIPE_SECRET_KEY" set "STRIPE_KEY=%%B"
+)
+if not defined STRIPE_KEY exit /b 0
+
+echo.
+echo [LOCAL] Recupero automatico STRIPE_WEBHOOK_SECRET da stripe-cli...
+set "WHSEC="
+for /f "delims=" %%W in ('docker run --rm stripe/stripe-cli:latest listen --api-key "!STRIPE_KEY!" --device-name stripe-cli --print-secret 2^>nul') do (
+    set "WHSEC=%%W"
+)
+if not defined WHSEC (
+    echo [ATTENZIONE] Impossibile recuperare STRIPE_WEBHOOK_SECRET da stripe-cli.
+    exit /b 0
+)
+
+powershell -NoProfile -Command "$f='.env'; $c=Get-Content $f; if ($c -match '^STRIPE_WEBHOOK_SECRET=') { $c=$c -replace '^STRIPE_WEBHOOK_SECRET=.*$', ('STRIPE_WEBHOOK_SECRET=' + $env:WHSEC) } else { $c += ('STRIPE_WEBHOOK_SECRET=' + $env:WHSEC) }; Set-Content $f $c"
+echo [LOCAL] STRIPE_WEBHOOK_SECRET aggiornato in .env.
+exit /b 0

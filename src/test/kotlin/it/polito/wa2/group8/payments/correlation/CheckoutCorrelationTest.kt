@@ -66,7 +66,7 @@ class CheckoutCorrelationTest {
 
     @Test
     fun `the Stripe confirmation continues with the id of the checkout`(output: CapturedOutput) {
-        mvc.get("/api/payments/simulate") { header(CorrelationId.HEADER, "corr-checkout-1") }
+        mvc.get("/api/payments/checkout") { header(CorrelationId.HEADER, "corr-checkout-1") }
             .andExpect { status { isFound() } }
 
         val payment = payments.findAll().single()

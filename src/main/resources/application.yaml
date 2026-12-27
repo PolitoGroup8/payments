@@ -1,6 +1,6 @@
 spring:
   application:
-    name: sales
+    name: payments
   profiles:
     default: local
   jpa:
@@ -20,3 +20,7 @@ spring:
           initial-interval: 2s
           multiplier: 2.0
           max-retries: 3
+
+logging:
+  pattern:
+    correlation: "[%X{correlationId:-}] "
