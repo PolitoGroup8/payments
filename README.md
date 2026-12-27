@@ -96,6 +96,21 @@ scripts\deploy.bat down
 
 To start Payments together with other microservices (for example `payments_rabbitmq` and `sales`), use the setup script of the `configuration` repository, which handles cloning, starting and stopping the combined environments.
 
+## Authentication
+
+| Endpoint | Who can call it |
+|---|---|
+| `POST /api/payments/payment-complete` | Stripe: no token, the signature of the webhook is checked |
+| `POST /api/v1/payments` | Only Sales, with its service token (role `SALES_SERVICE`) |
+| Anything else | Nobody |
+
+`401` if the token of Keycloak is missing or not valid (signature, issuer, audience `ticketing-api`,
+expiry), `403` if it is not of Sales. Errors are `application/problem+json`.
+
+**A new endpoint is closed until it has a rule in `security/SecurityConfig.kt`.** Add its row to
+`SecurityTest` too. Keycloak is in the `authentication` repository, whose README shows how to get a
+token.
+
 ## 1. Relational schema
 
 The diagram shows the relationships internal to the Payments database. Identifiers such as `sales_order_id` and `sales_customer_id` refer to external domains/microservices and, intentionally, have no foreign keys.
