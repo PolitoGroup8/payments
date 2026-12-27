@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: payments
+  profiles:
+    default: local
+  jpa:
+    open-in-view: false
+    show-sql: false
+  flyway:
+    enabled: true
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Without this line a token issued for another application would be accepted.
+          audiences: ticketing-api
+
+  rabbitmq:
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          initial-interval: 2s
+          multiplier: 2.0
+          max-retries: 3
+
+logging:
+  pattern:
+    correlation: "[%X{correlationId:-}] "

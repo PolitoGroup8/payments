@@ -1,0 +1,50 @@
+server:
+  port: ${PAYMENTS_PORT}
+
+spring:
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../env_files/stripe-webhook-secret.properties
+      - optional:file:/secrets/stripe-webhook-secret.properties
+  datasource:
+    url: jdbc:postgresql://${PAYMENTS_DB_HOST}:${PAYMENTS_DB_PORT}/${PAYMENTS_DB_NAME}
+    username: ${PAYMENTS_DB_USER}
+    password: ${PAYMENTS_DB_PASSWORD}
+  jpa:
+    show-sql: false
+  flyway:
+    locations: classpath:db/migration,classpath:db/dev-data
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/ticketing}
+          # Separate from the issuer: in Docker the keys are at http://authentication:8080, but
+          # the tokens still say localhost.
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/ticketing/protocol/openid-connect/certs}
+  rabbitmq:
+    host: ${RABBITMQ_HOST}
+    port: ${RABBITMQ_PORT}
+    username: ${RABBITMQ_DEFAULT_USER}
+    password: ${RABBITMQ_DEFAULT_PASS}
+
+stripe:
+  secret-key: ${STRIPE_SECRET_KEY}
+  webhook-secret: ${STRIPE_WEBHOOK_SECRET}
+  success-url: ${STRIPE_SUCCESS_URL}
+  cancel-url: ${STRIPE_CANCEL_URL}
+
+app:
+  outbox:
+    poll-delay-ms: ${PAYMENTS_OUTBOX_POLL_DELAY_MS:2000}
+  inbox:
+    poll-delay-ms: ${PAYMENTS_INBOX_POLL_DELAY_MS:1000}
+  reconciliation:
+    poll-delay-ms: ${PAYMENTS_RECONCILIATION_POLL_DELAY_MS:60000}
+    min-age-ms: ${PAYMENTS_RECONCILIATION_MIN_AGE_MS:300000}
+
+logging:
+  level:
+    root: INFO
+    it.polito.wa2.group8: INFO

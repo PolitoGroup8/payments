@@ -1,0 +1,64 @@
+services:
+  PAYMENTS-db:
+    image: postgres:17
+    container_name: PAYMENTS-db
+    ports:
+      - "${PAYMENTS_DB_PORT}:5432"
+    environment:
+      POSTGRES_DB: ${PAYMENTS_DB_NAME}
+      POSTGRES_USER: ${PAYMENTS_DB_USER}
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD}
+    volumes:
+      - payments_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PAYMENTS_DB_USER} -d ${PAYMENTS_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  PAYMENTS-pgadmin:
+    image: dpage/pgadmin4
+    container_name: PAYMENTS-pgadmin
+    ports:
+      - "${PAYMENTS_PGADMIN_PORT}:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PAYMENTS_PGADMIN_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PAYMENTS_PGADMIN_PASSWORD}
+    volumes:
+      - PAYMENTS_pgadmin_data:/var/lib/pgadmin
+    restart: unless-stopped
+    depends_on:
+      PAYMENTS-db:
+        condition: service_healthy
+
+  stripe-webhook-secret:
+    image: stripe/stripe-cli:latest
+    env_file: ../../env_files/.env
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        secret=$$(stripe listen --api-key "$$STRIPE_SECRET_KEY" --device-name stripe-cli --print-secret)
+        test -n "$$secret" && printf "STRIPE_WEBHOOK_SECRET=%s\n" "$$secret" > /secrets/stripe-webhook-secret.properties
+    volumes:
+      - ../../env_files:/secrets
+
+  stripe-cli:
+    image: stripe/stripe-cli:latest
+    container_name: stripe-cli
+    depends_on:
+      stripe-webhook-secret:
+        condition: service_completed_successfully
+    command: >
+      listen
+      --api-key ${STRIPE_SECRET_KEY}
+      --device-name stripe-cli
+      --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired
+      --forward-to http://host.docker.internal:${PAYMENTS_PORT:-8083}${STRIPE_WEBHOOK_PATH:-/api/payments/payment-complete}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+volumes:
+  payments_postgres_data:
+  PAYMENTS_pgadmin_data:
