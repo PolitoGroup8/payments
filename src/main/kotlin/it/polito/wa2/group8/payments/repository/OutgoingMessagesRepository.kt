@@ -9,7 +9,17 @@ import java.time.OffsetDateTime
 import java.util.UUID
 
 interface OutgoingMessagesRepository : JpaRepository<OutgoingMessageEntity, UUID> {
-    fun findAllByPublishedAtIsNullOrderByCreatedAtAsc(): List<OutgoingMessageEntity>
+    @Query(
+        value = """
+        SELECT * FROM outgoing_messages
+        WHERE published_at IS NULL
+        ORDER BY created_at ASC
+        LIMIT :batchSize
+        FOR UPDATE SKIP LOCKED
+        """,
+        nativeQuery = true,
+    )
+    fun findPendingBatchForUpdate(@Param("batchSize") batchSize: Int = 100): List<OutgoingMessageEntity>
 
     @Modifying
     @Query(

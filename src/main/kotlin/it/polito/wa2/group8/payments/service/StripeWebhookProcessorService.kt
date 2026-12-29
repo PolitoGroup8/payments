@@ -20,19 +20,15 @@ class StripeWebhookProcessorService(
 
     @Scheduled(fixedDelayString = "\${app.inbox.poll-delay-ms:1000}")
     fun processPendingWebhooks() {
-        val pendingMessages = incomingMessagesService.findUnprocessedMessages()
-        for (message in pendingMessages) {
-            try {
-                processSingleMessage(message)
-            } catch (ex: Exception) {
-                logger.error(
-                    "Failed to process incoming message id={} externalId={} type={}. Will retry later.",
-                    message.id,
-                    message.externalMessageId,
-                    message.messageType,
-                    ex,
-                )
+        try {
+            transactionTemplate.execute {
+                val pendingMessages = incomingMessagesService.findUnprocessedMessages()
+                for (message in pendingMessages) {
+                    processSingleMessage(message)
+                }
             }
+        } catch (ex: Exception) {
+            logger.error("Failed to process pending incoming webhook batch. Will retry later.", ex)
         }
     }
 
@@ -44,29 +40,27 @@ class StripeWebhookProcessorService(
                 message.externalMessageId,
                 message.messageType,
             )
-            transactionTemplate.execute {
-                when (StripeEventType.fromEventName(message.messageType)) {
-                    StripeEventType.CHECKOUT_SESSION_COMPLETED -> {
-                        val session = deserializeSession(message)
-                        stripePaymentService.handleCheckoutCompleted(session, message.payload)
-                    }
-
-                    StripeEventType.CHECKOUT_SESSION_EXPIRED -> {
-                        val session = deserializeSession(message)
-                        stripePaymentService.handleCheckoutExpired(session, message.payload)
-                    }
-
-                    null -> {
-                        logger.info(
-                            "Ignoring unsupported Stripe event type={} eventId={}",
-                            message.messageType,
-                            message.externalMessageId,
-                        )
-                    }
+            when (StripeEventType.fromEventName(message.messageType)) {
+                StripeEventType.CHECKOUT_SESSION_COMPLETED -> {
+                    val session = deserializeSession(message)
+                    stripePaymentService.handleCheckoutCompleted(session, message.payload)
                 }
 
-                incomingMessagesService.markAsProcessed(message.id)
+                StripeEventType.CHECKOUT_SESSION_EXPIRED -> {
+                    val session = deserializeSession(message)
+                    stripePaymentService.handleCheckoutExpired(session, message.payload)
+                }
+
+                null -> {
+                    logger.info(
+                        "Ignoring unsupported Stripe event type={} eventId={}",
+                        message.messageType,
+                        message.externalMessageId,
+                    )
+                }
             }
+
+            incomingMessagesService.markAsProcessed(message.id)
             logger.info(
                 "Processed incoming webhook message id={} externalId={} type={}",
                 message.id,

@@ -99,8 +99,8 @@ class OutgoingMessagesService(
         }
     }
 
-    fun findPendingMessages(): List<PendingOutgoingMessage> {
-        return outgoingMessagesRepository.findAllByPublishedAtIsNullOrderByCreatedAtAsc()
+    fun findPendingMessages(batchSize: Int = 100): List<PendingOutgoingMessage> {
+        return outgoingMessagesRepository.findPendingBatchForUpdate(batchSize)
             .mapNotNull { entity ->
                 val type = MessageTypes.from(entity.messageType)
                 if (type == MessageTypes.UNKNOWN) {

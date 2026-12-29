@@ -13,7 +13,17 @@ interface IncomingMessagesRepository : JpaRepository<IncomingMessageEntity, UUID
 
     fun findByExternalMessageId(externalMessageId: String): IncomingMessageEntity?
 
-    fun findAllByProcessedAtIsNull(): List<IncomingMessageEntity>
+    @Query(
+        value = """
+        SELECT * FROM incoming_messages
+        WHERE processed_at IS NULL
+        ORDER BY id ASC
+        LIMIT :batchSize
+        FOR UPDATE SKIP LOCKED
+        """,
+        nativeQuery = true,
+    )
+    fun findPendingBatchForUpdate(@Param("batchSize") batchSize: Int = 1): List<IncomingMessageEntity>
 
     @Modifying
     @Query(

@@ -25,8 +25,8 @@ class IncomingMessagesService(
         return inserted == 1
     }
 
-    fun findUnprocessedMessages(): List<IncomingMessageEntity> {
-        return incomingMessagesRepository.findAllByProcessedAtIsNull()
+    fun findUnprocessedMessages(batchSize: Int = 100): List<IncomingMessageEntity> {
+        return incomingMessagesRepository.findPendingBatchForUpdate(batchSize)
     }
 
     @Transactional

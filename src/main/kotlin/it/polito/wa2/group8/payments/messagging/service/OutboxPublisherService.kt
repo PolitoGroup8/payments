@@ -10,55 +10,59 @@ import it.polito.wa2.group8.payments.service.OutgoingMessagesService
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionTemplate
 
 @Service
 class OutboxPublisherService(
     private val outgoingMessagesService: OutgoingMessagesService,
     private val rabbitMessageSender: RabbitMessageSender,
+    private val transactionTemplate: TransactionTemplate,
 ) {
     private val logger = LoggerFactory.getLogger(OutboxPublisherService::class.java)
 
     @Scheduled(fixedDelayString = "\${app.outbox.poll-delay-ms:1000}")
     fun publishPendingMessages() {
-        val pendingMessages = outgoingMessagesService.findPendingMessages()
-        for ((id, messageType, payloadJson, correlationId) in pendingMessages) {
-            CorrelationId.with(correlationId) {
-                try {
-                    when (messageType) {
-                        MessageTypes.PAYMENT_SUCCESS -> publishMessage(
-                            id = id,
-                            messageType = messageType,
-                            payloadJson = payloadJson,
-                            exchange = RabbitExchanges.PAYMENTS_EVENTS_EXCHANGE,
-                            routingKey = RabbitRoutingKeys.PAYMENT_SUCCEEDED_ROUTING_KEY,
+        transactionTemplate.execute {
+            val pendingMessages = outgoingMessagesService.findPendingMessages()
+            for ((id, messageType, payloadJson, correlationId) in pendingMessages) {
+                CorrelationId.with(correlationId) {
+                    try {
+                        when (messageType) {
+                            MessageTypes.PAYMENT_SUCCESS -> publishMessage(
+                                id = id,
+                                messageType = messageType,
+                                payloadJson = payloadJson,
+                                exchange = RabbitExchanges.PAYMENTS_EVENTS_EXCHANGE,
+                                routingKey = RabbitRoutingKeys.PAYMENT_SUCCEEDED_ROUTING_KEY,
+                            )
+                            MessageTypes.PAYMENT_FAILED -> {
+                                logger.info(
+                                    "PAYMENT_FAILED handling not implemented yet for outgoing message id={}",
+                                    id,
+                                )
+                            }
+                            MessageTypes.PAYMENT_TIMEOUT -> {
+                                logger.info(
+                                    "PAYMENT_TIMEOUT handling not implemented yet for outgoing message id={}",
+                                    id,
+                                )
+                            }
+                            else -> {
+                                logger.warn(
+                                    "Unsupported outgoing message type={} for id={}, skipping",
+                                    messageType,
+                                    id,
+                                )
+                            }
+                        }
+                    } catch (ex: Exception) {
+                        logger.error(
+                            "Failed to publish outgoing message id={} type={}. Will retry later.",
+                            id,
+                            messageType,
+                            ex,
                         )
-                        MessageTypes.PAYMENT_FAILED -> {
-                            logger.info(
-                                "PAYMENT_FAILED handling not implemented yet for outgoing message id={}",
-                                id,
-                            )
-                        }
-                        MessageTypes.PAYMENT_TIMEOUT -> {
-                            logger.info(
-                                "PAYMENT_TIMEOUT handling not implemented yet for outgoing message id={}",
-                                id,
-                            )
-                        }
-                        else -> {
-                            logger.warn(
-                                "Unsupported outgoing message type={} for id={}, skipping",
-                                messageType,
-                                id,
-                            )
-                        }
                     }
-                } catch (ex: Exception) {
-                    logger.error(
-                        "Failed to publish outgoing message id={} type={}. Will retry later.",
-                        id,
-                        messageType,
-                        ex,
-                    )
                 }
             }
         }
